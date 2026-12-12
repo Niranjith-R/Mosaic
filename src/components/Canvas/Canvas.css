@@ -1,0 +1,121 @@
+.canvas-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.canvas-banner--error {
+  background-color: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.canvas-viewport {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--viewport-bg);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+}
+
+.canvas-grid {
+  display: inline-flex;
+  flex-direction: column;
+  width: max-content;
+}
+
+.canvas-row {
+  display: grid;
+  grid-template-columns: repeat(var(--canvas-cols, 1), 28px);
+}
+
+.canvas-cell {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  background-color: var(--cell-default-bg);
+  border: 1px solid var(--cell-default-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.canvas-cell:hover {
+  outline: 1px solid #4b5563;
+  outline-offset: -1px;
+  z-index: 1;
+}
+
+.canvas-cell--selected {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.canvas-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--surface-bg);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  text-align: center;
+}
+
+.canvas-state--error {
+  background-color: var(--status-error-bg);
+  border-color: var(--status-error-text);
+}
+
+.canvas-state__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.canvas-state__subtitle,
+.canvas-state__message {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.canvas-state--error .canvas-state__message {
+  color: var(--status-error-text);
+}
+
+.btn-retry {
+  margin-top: 8px;
+  padding: 6px 14px;
+  font-size: 14px;
+  background-color: var(--button-bg);
+  color: var(--button-text);
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
