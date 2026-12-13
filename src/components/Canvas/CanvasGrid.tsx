@@ -15,14 +15,18 @@ interface CanvasGridProps {
   matrix: CellMatrix;
   dimensions: CanvasDimensions;
   selectedCoords: CellCoordinates | null;
+  remoteSelectedCoords: CellCoordinates | null;
   onSelectCell: (row: number, col: number) => void;
+  onActivateCell?: (row: number, col: number) => void;
 }
 
 export function CanvasGrid({
   matrix,
   dimensions,
   selectedCoords,
+  remoteSelectedCoords,
   onSelectCell,
+  onActivateCell,
 }: CanvasGridProps) {
   const handleGridClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
@@ -36,9 +40,10 @@ export function CanvasGrid({
       const col = Number(cellEl.dataset.col);
       if (Number.isInteger(row) && Number.isInteger(col)) {
         onSelectCell(row, col);
+        onActivateCell?.(row, col);
       }
     },
-    [onSelectCell]
+    [onActivateCell, onSelectCell]
   );
 
   const handleKeyDown = useCallback(
@@ -99,6 +104,11 @@ export function CanvasGrid({
             selectedCol={
               selectedCoords && selectedCoords.row === rowIndex
                 ? selectedCoords.col
+                : -1
+            }
+            remoteSelectedCol={
+              remoteSelectedCoords && remoteSelectedCoords.row === rowIndex
+                ? remoteSelectedCoords.col
                 : -1
             }
           />

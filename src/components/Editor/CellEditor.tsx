@@ -4,6 +4,7 @@ import type {
   CanvasDimensions,
   CellCoordinates,
   CellData,
+  CellStyleCustomizations,
   CellUpdateFields,
 } from '../../types/canvas';
 import { isValidCol, isValidRow } from '../../utils/defaults';
@@ -14,9 +15,11 @@ interface CellEditorProps {
   dimensions: CanvasDimensions | null;
   selectedCoords: CellCoordinates | null;
   selectedCell: CellData | null;
+  rememberedStyles?: CellStyleCustomizations | null;
   hasMatrix: boolean;
   isUpdating: boolean;
   actionFeedback: ActionFeedback | null;
+  onRememberStyles?: (styles: CellStyleCustomizations) => void;
   onSelectCoordinates: (row: number, col: number) => void;
   onUpdateCell: (
     row: number,
@@ -30,9 +33,11 @@ export function CellEditor({
   dimensions,
   selectedCoords,
   selectedCell,
+  rememberedStyles = null,
   hasMatrix,
   isUpdating,
   actionFeedback,
+  onRememberStyles,
   onSelectCoordinates,
   onUpdateCell,
   onResetCell,
@@ -132,7 +137,9 @@ export function CellEditor({
           <CellEditForm
             cellKey={`${selectedCoords.row}:${selectedCoords.col}`}
             cell={selectedCell}
+            rememberedStyles={rememberedStyles}
             disabled={isUpdating}
+            onRememberStyles={onRememberStyles}
             onSaveCell={(updates) =>
               onUpdateCell(selectedCoords.row, selectedCoords.col, updates)
             }

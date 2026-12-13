@@ -8,12 +8,14 @@ import type {
   CellMatrix,
   CellUpdateFields,
   CellUpdateSource,
+  WebSocketStatus,
 } from '../types/canvas';
 import {
   DEFAULT_CELL,
   isValidCoordinates,
   normalizeCell,
 } from '../utils/defaults';
+import { useCanvasWebSocket } from './useCanvasWebSocket';
 
 function toErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError || error instanceof Error) {
@@ -26,11 +28,14 @@ export interface UseCanvasResult {
   matrix: CellMatrix | null;
   dimensions: CanvasDimensions | null;
   selectedCoords: CellCoordinates | null;
+  remoteSelectedCoords: CellCoordinates | null;
   selectedCell: CellData | null;
   isLoading: boolean;
   loadError: string | null;
   isUpdating: boolean;
   actionFeedback: ActionFeedback | null;
+  wsStatus: WebSocketStatus;
+  reconnectWebSocket: () => void;
   reloadMatrix: () => Promise<void>;
   selectCell: (row: number, col: number) => void;
   clearSelection: () => void;
@@ -55,6 +60,8 @@ export function useCanvas(): UseCanvasResult {
   const [selectedCoords, setSelectedCoords] = useState<CellCoordinates | null>(
     null
   );
+  const [remoteSelectedCoords, setRemoteSelectedCoords] =
+    useState<CellCoordinates | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
@@ -64,6 +71,21 @@ export function useCanvas(): UseCanvasResult {
 
   const fetchAbortRef = useRef<AbortController | null>(null);
   const isMountedRef = useRef<boolean>(true);
+  const matrixRef = useRef<CellMatrix | null>(null);
+  const dimensionsRef = useRef<CanvasDimensions | null>(null);
+  const selectedCoordsRef = useRef<CellCoordinates | null>(null);
+
+  useEffect(() => {
+    matrixRef.current = matrix;
+  }, [matrix]);
+
+  useEffect(() => {
+    dimensionsRef.current = dimensions;
+  }, [dimensions]);
+
+  useEffect(() => {
+    selectedCoordsRef.current = selectedCoords;
+  }, [selectedCoords]);
 
   const loadMatrix = useCallback(async () => {
     fetchAbortRef.current?.abort();
@@ -82,9 +104,17 @@ export function useCanvas(): UseCanvasResult {
         width: payload.width,
         height: payload.height,
       };
+      dimensionsRef.current = nextDimensions;
+      matrixRef.current = payload.matrix;
       setMatrix(payload.matrix);
       setDimensions(nextDimensions);
-      setSelectedCoords((prev) =>
+      setSelectedCoords((prev) => {
+        const next =
+          prev && isValidCoordinates(prev, nextDimensions) ? prev : null;
+        selectedCoordsRef.current = next;
+        return next;
+      });
+      setRemoteSelectedCoords((prev) =>
         prev && isValidCoordinates(prev, nextDimensions) ? prev : null
       );
       setIsLoading(false);
@@ -115,8 +145,8 @@ export function useCanvas(): UseCanvasResult {
   /**
    * Source-agnostic single-cell state updater.
    * Updates only the target row and cell reference so unaffected rows/cells
-   * do not re-render. Designed to serve both confirmed local PATCH updates
-   * and future WebSocket broadcast events.
+   * do not re-render. Serves both confirmed local PATCH updates and remote
+   * WebSocket broadcast events.
    */
   const applyCellUpdate = useCallback(
     (
@@ -125,7 +155,11 @@ export function useCanvas(): UseCanvasResult {
       updates: CellUpdateFields,
       _source: CellUpdateSource = 'remote'
     ) => {
-      if (!dimensions || !isValidCoordinates({ row, col }, dimensions)) {
+      const currentDimensions = dimensionsRef.current;
+      if (
+        !currentDimensions ||
+        !isValidCoordinates({ row, col }, currentDimensions)
+      ) {
         return;
       }
 
@@ -137,31 +171,86 @@ export function useCanvas(): UseCanvasResult {
         const currentCell = prevMatrix[row][col];
         const mergedCell = normalizeCell({ ...currentCell, ...updates });
 
+        if (
+          mergedCell.character === currentCell.character &&
+          mergedCell.color === currentCell.color &&
+          mergedCell.background_color === currentCell.background_color &&
+          mergedCell.font_size === currentCell.font_size &&
+          mergedCell.font_family === currentCell.font_family
+        ) {
+          return prevMatrix;
+        }
+
         const nextRow = prevMatrix[row].slice();
         nextRow[col] = mergedCell;
 
         const nextMatrix = prevMatrix.slice();
         nextMatrix[row] = nextRow;
+        matrixRef.current = nextMatrix;
         return nextMatrix;
       });
     },
-    [dimensions]
+    []
   );
+
+  const handleRemoteCellSelected = useCallback((rowId: number, colId: number) => {
+    const currentDimensions = dimensionsRef.current;
+    if (
+      !currentDimensions ||
+      !isValidCoordinates({ row: rowId, col: colId }, currentDimensions)
+    ) {
+      return;
+    }
+
+    setRemoteSelectedCoords((prev) =>
+      prev && prev.row === rowId && prev.col === colId
+        ? prev
+        : { row: rowId, col: colId }
+    );
+  }, []);
+
+  const handleRemoteCellUpdated = useCallback(
+    (rowId: number, colId: number, cell: CellUpdateFields) => {
+      applyCellUpdate(rowId, colId, cell, 'remote');
+    },
+    [applyCellUpdate]
+  );
+
+  const {
+    status: wsStatus,
+    sendCellSelected,
+    sendCellUpdated,
+    reconnect: reconnectWebSocket,
+  } = useCanvasWebSocket({
+    onCellSelected: handleRemoteCellSelected,
+    onCellUpdated: handleRemoteCellUpdated,
+  });
 
   const selectCell = useCallback(
     (row: number, col: number) => {
-      if (!dimensions || !isValidCoordinates({ row, col }, dimensions)) {
+      const currentDimensions = dimensionsRef.current;
+      if (
+        !currentDimensions ||
+        !isValidCoordinates({ row, col }, currentDimensions)
+      ) {
         return;
       }
-      setSelectedCoords((prev) =>
-        prev && prev.row === row && prev.col === col ? prev : { row, col }
-      );
+
+      const prev = selectedCoordsRef.current;
+      const changed = !prev || prev.row !== row || prev.col !== col;
+      if (changed) {
+        const nextCoords = { row, col };
+        selectedCoordsRef.current = nextCoords;
+        sendCellSelected(row, col);
+        setSelectedCoords(nextCoords);
+      }
       setActionFeedback(null);
     },
-    [dimensions]
+    [sendCellSelected]
   );
 
   const clearSelection = useCallback(() => {
+    selectedCoordsRef.current = null;
     setSelectedCoords(null);
     setActionFeedback(null);
   }, []);
@@ -176,7 +265,11 @@ export function useCanvas(): UseCanvasResult {
       col: number,
       updates: CellUpdateFields
     ): Promise<boolean> => {
-      if (!dimensions || !isValidCoordinates({ row, col }, dimensions)) {
+      const currentDimensions = dimensionsRef.current;
+      if (
+        !currentDimensions ||
+        !isValidCoordinates({ row, col }, currentDimensions)
+      ) {
         setActionFeedback({
           type: 'error',
           message: `Invalid cell coordinates (${row}, ${col}).`,
@@ -206,7 +299,10 @@ export function useCanvas(): UseCanvasResult {
           return false;
         }
 
-        applyCellUpdate(row, col, confirmed, 'local');
+        const baseCell = matrixRef.current?.[row]?.[col] ?? DEFAULT_CELL;
+        const confirmedCell = normalizeCell({ ...baseCell, ...confirmed });
+        sendCellUpdated(row, col, confirmedCell);
+        applyCellUpdate(row, col, confirmedCell, 'local');
         setActionFeedback({
           type: 'success',
           message: `Updated cell (${row}, ${col}).`,
@@ -227,12 +323,16 @@ export function useCanvas(): UseCanvasResult {
         }
       }
     },
-    [applyCellUpdate, dimensions]
+    [applyCellUpdate, sendCellUpdated]
   );
 
   const resetCell = useCallback(
     async (row: number, col: number): Promise<boolean> => {
-      if (!dimensions || !isValidCoordinates({ row, col }, dimensions)) {
+      const currentDimensions = dimensionsRef.current;
+      if (
+        !currentDimensions ||
+        !isValidCoordinates({ row, col }, currentDimensions)
+      ) {
         setActionFeedback({
           type: 'error',
           message: `Invalid cell coordinates (${row}, ${col}).`,
@@ -258,7 +358,9 @@ export function useCanvas(): UseCanvasResult {
           return false;
         }
 
-        applyCellUpdate(row, col, { ...DEFAULT_CELL, ...confirmed }, 'local');
+        const resetCellData = normalizeCell({ ...DEFAULT_CELL, ...confirmed });
+        sendCellUpdated(row, col, resetCellData);
+        applyCellUpdate(row, col, resetCellData, 'local');
         setActionFeedback({
           type: 'success',
           message: `Reset cell (${row}, ${col}) to defaults.`,
@@ -279,7 +381,7 @@ export function useCanvas(): UseCanvasResult {
         }
       }
     },
-    [applyCellUpdate, dimensions]
+    [applyCellUpdate, sendCellUpdated]
   );
 
   const selectedCell = useMemo(() => {
@@ -293,11 +395,14 @@ export function useCanvas(): UseCanvasResult {
     matrix,
     dimensions,
     selectedCoords,
+    remoteSelectedCoords,
     selectedCell,
     isLoading,
     loadError,
     isUpdating,
     actionFeedback,
+    wsStatus,
+    reconnectWebSocket,
     reloadMatrix: loadMatrix,
     selectCell,
     clearSelection,

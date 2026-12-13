@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { CellData, CellUpdateFields } from '../../types/canvas';
+import type {
+  CellData,
+  CellStyleCustomizations,
+  CellUpdateFields,
+} from '../../types/canvas';
 import {
   DEFAULT_CELL,
   FONT_FAMILY_OPTIONS,
@@ -19,7 +23,9 @@ import { FontPicker } from './FontPicker';
 interface CellEditFormProps {
   cellKey: string;
   cell: CellData;
+  rememberedStyles?: CellStyleCustomizations | null;
   disabled: boolean;
+  onRememberStyles?: (styles: CellStyleCustomizations) => void;
   onSaveCell: (updates: CellUpdateFields) => Promise<boolean>;
   onResetCell: () => Promise<boolean>;
 }
@@ -33,20 +39,24 @@ function getAllowedFontOrDefault(fontFamily: string): string {
 export function CellEditForm({
   cellKey,
   cell,
+  rememberedStyles = null,
   disabled,
+  onRememberStyles,
   onSaveCell,
   onResetCell,
 }: CellEditFormProps) {
+  const initialStyles = rememberedStyles ?? cell;
+
   const [character, setCharacter] = useState<string>('');
   const [fontFamily, setFontFamily] = useState<string>(() =>
-    getAllowedFontOrDefault(cell.font_family)
+    getAllowedFontOrDefault(initialStyles.font_family)
   );
-  const [color, setColor] = useState<string>(cell.color);
+  const [color, setColor] = useState<string>(initialStyles.color);
   const [fontSizeInput, setFontSizeInput] = useState<string>(
-    String(cell.font_size)
+    String(initialStyles.font_size)
   );
   const [backgroundColor, setBackgroundColor] = useState<string>(
-    cell.background_color
+    initialStyles.background_color
   );
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -60,23 +70,29 @@ export function CellEditForm({
     if (keyChanged) {
       setCharacter('');
       setValidationError(null);
-    }
-    if (keyChanged || prev.font_family !== cell.font_family) {
-      setFontFamily(getAllowedFontOrDefault(cell.font_family));
-    }
-    if (keyChanged || prev.color !== cell.color) {
-      setColor(cell.color);
-    }
-    if (keyChanged || prev.font_size !== cell.font_size) {
-      setFontSizeInput(String(cell.font_size));
-    }
-    if (keyChanged || prev.background_color !== cell.background_color) {
-      setBackgroundColor(cell.background_color);
+      const source = rememberedStyles ?? cell;
+      setFontFamily(getAllowedFontOrDefault(source.font_family));
+      setColor(source.color);
+      setFontSizeInput(String(source.font_size));
+      setBackgroundColor(source.background_color);
+    } else {
+      if (prev.font_family !== cell.font_family) {
+        setFontFamily(getAllowedFontOrDefault(cell.font_family));
+      }
+      if (prev.color !== cell.color) {
+        setColor(cell.color);
+      }
+      if (prev.font_size !== cell.font_size) {
+        setFontSizeInput(String(cell.font_size));
+      }
+      if (prev.background_color !== cell.background_color) {
+        setBackgroundColor(cell.background_color);
+      }
     }
 
     prevKeyRef.current = cellKey;
     prevCellRef.current = cell;
-  }, [cellKey, cell]);
+  }, [cellKey, cell, rememberedStyles]);
 
   const previewChar = character.length > 0 ? character : cell.character;
   const parsedFontSize = Number(fontSizeInput);
@@ -84,6 +100,38 @@ export function CellEditForm({
     Number.isFinite(parsedFontSize) && parsedFontSize > 0
       ? parsedFontSize
       : cell.font_size;
+
+  const emitRememberStyles = (overrides: Partial<CellStyleCustomizations>) => {
+    if (!onRememberStyles) {
+      return;
+    }
+
+    const fallback = rememberedStyles ?? cell;
+    const rawFont = overrides.font_family ?? fontFamily;
+    const nextFont =
+      validateFontFamily(rawFont) === null
+        ? rawFont
+        : getAllowedFontOrDefault(fallback.font_family);
+
+    const rawColor = overrides.color ?? color.trim();
+    const nextColor = isValidHexColor(rawColor) ? rawColor : fallback.color;
+
+    const rawBg = overrides.background_color ?? backgroundColor.trim();
+    const nextBg = isValidHexColor(rawBg) ? rawBg : fallback.background_color;
+
+    const candidateSize = overrides.font_size ?? parsedFontSize;
+    const nextSize =
+      validateFontSize(candidateSize) === null
+        ? candidateSize
+        : fallback.font_size;
+
+    onRememberStyles({
+      font_family: nextFont,
+      font_size: nextSize,
+      color: nextColor,
+      background_color: nextBg,
+    });
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -136,6 +184,12 @@ export function CellEditForm({
     setValidationError(null);
     const saved = await onSaveCell(updates);
     if (saved) {
+      onRememberStyles?.({
+        font_family: fontFamily,
+        font_size: parsedFontSize,
+        color: color.trim(),
+        background_color: backgroundColor.trim(),
+      });
       setCharacter('');
     }
   };
@@ -190,6 +244,7 @@ export function CellEditForm({
         onChange={(nextFont) => {
           setFontFamily(nextFont);
           setValidationError(null);
+          emitRememberStyles({ font_family: nextFont });
         }}
       />
 
@@ -206,8 +261,13 @@ export function CellEditForm({
           className="input-number"
           value={fontSizeInput}
           onChange={(e) => {
-            setFontSizeInput(e.target.value);
+            const nextVal = e.target.value;
+            setFontSizeInput(nextVal);
             setValidationError(null);
+            const numeric = Number(nextVal);
+            if (nextVal.trim().length > 0 && validateFontSize(numeric) === null) {
+              emitRememberStyles({ font_size: numeric });
+            }
           }}
           disabled={disabled}
         />
@@ -222,6 +282,9 @@ export function CellEditForm({
         onChange={(nextColor) => {
           setColor(nextColor);
           setValidationError(null);
+          if (isValidHexColor(nextColor)) {
+            emitRememberStyles({ color: nextColor.trim() });
+          }
         }}
       />
 
@@ -233,6 +296,9 @@ export function CellEditForm({
         onChange={(nextColor) => {
           setBackgroundColor(nextColor);
           setValidationError(null);
+          if (isValidHexColor(nextColor)) {
+            emitRememberStyles({ background_color: nextColor.trim() });
+          }
         }}
       />
 

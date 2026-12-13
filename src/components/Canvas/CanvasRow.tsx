@@ -6,12 +6,14 @@ interface CanvasRowProps {
   rowIndex: number;
   rowCells: CellData[];
   selectedCol: number;
+  remoteSelectedCol: number;
 }
 
 export const CanvasRow = memo(function CanvasRow({
   rowIndex,
   rowCells,
   selectedCol,
+  remoteSelectedCol,
 }: CanvasRowProps) {
   return (
     <div className="canvas-row" role="row" aria-rowindex={rowIndex + 1}>
@@ -22,6 +24,7 @@ export const CanvasRow = memo(function CanvasRow({
           col={colIndex}
           cell={cell}
           isSelected={selectedCol === colIndex}
+          isRemoteSelected={remoteSelectedCol === colIndex}
         />
       ))}
     </div>

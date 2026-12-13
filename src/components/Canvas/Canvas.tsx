@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import type {
   CanvasDimensions,
   CellCoordinates,
@@ -10,9 +11,12 @@ interface CanvasProps {
   matrix: CellMatrix | null;
   dimensions: CanvasDimensions | null;
   selectedCoords: CellCoordinates | null;
+  remoteSelectedCoords?: CellCoordinates | null;
   isLoading: boolean;
   loadError: string | null;
+  containerRef?: RefObject<HTMLDivElement | null>;
   onSelectCell: (row: number, col: number) => void;
+  onActivateCell?: (row: number, col: number) => void;
   onRetry: () => void;
 }
 
@@ -20,9 +24,12 @@ export function Canvas({
   matrix,
   dimensions,
   selectedCoords,
+  remoteSelectedCoords = null,
   isLoading,
   loadError,
+  containerRef,
   onSelectCell,
+  onActivateCell,
   onRetry,
 }: CanvasProps) {
   if (isLoading && !matrix) {
@@ -58,7 +65,7 @@ export function Canvas({
   }
 
   return (
-    <div className="canvas-container">
+    <div className="canvas-container" ref={containerRef}>
       {loadError ? (
         <div className="canvas-banner canvas-banner--error" role="alert">
           <span>Refresh failed: {loadError}</span>
@@ -71,7 +78,9 @@ export function Canvas({
         matrix={matrix}
         dimensions={dimensions}
         selectedCoords={selectedCoords}
+        remoteSelectedCoords={remoteSelectedCoords}
         onSelectCell={onSelectCell}
+        onActivateCell={onActivateCell}
       />
     </div>
   );

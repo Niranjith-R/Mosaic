@@ -7,6 +7,7 @@ interface CanvasCellProps {
   col: number;
   cell: CellData;
   isSelected: boolean;
+  isRemoteSelected?: boolean;
 }
 
 export const CanvasCell = memo(function CanvasCell({
@@ -14,6 +15,7 @@ export const CanvasCell = memo(function CanvasCell({
   col,
   cell,
   isSelected,
+  isRemoteSelected = false,
 }: CanvasCellProps) {
   const hasCustomBackground =
     cell.background_color.trim().toUpperCase() !==
@@ -26,15 +28,24 @@ export const CanvasCell = memo(function CanvasCell({
     fontFamily: toCssFontFamily(cell.font_family),
   };
 
+  const classNames = ['canvas-cell'];
+  if (isSelected) {
+    classNames.push('canvas-cell--selected');
+  }
+  if (isRemoteSelected) {
+    classNames.push('canvas-cell--remote-selected');
+  }
+
   return (
     <button
       type="button"
       role="gridcell"
       aria-selected={isSelected}
-      aria-label={`Row ${row}, Column ${col}: ${cell.character}`}
+      aria-label={`Row ${row}, Column ${col}: ${cell.character}${isRemoteSelected ? ' (selected by another user)' : ''}`}
       data-row={row}
       data-col={col}
-      className={isSelected ? 'canvas-cell canvas-cell--selected' : 'canvas-cell'}
+      data-remote-selected={isRemoteSelected ? 'true' : undefined}
+      className={classNames.join(' ')}
       style={style}
       tabIndex={isSelected ? 0 : -1}
     >

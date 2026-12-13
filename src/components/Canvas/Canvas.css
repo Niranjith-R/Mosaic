@@ -24,6 +24,8 @@
 .canvas-viewport {
   flex: 1;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background-color: var(--viewport-bg);
@@ -39,12 +41,12 @@
 
 .canvas-row {
   display: grid;
-  grid-template-columns: repeat(var(--canvas-cols, 1), 28px);
+  grid-template-columns: repeat(var(--canvas-cols, 1), var(--canvas-cell-size, 28px));
 }
 
 .canvas-cell {
-  width: 28px;
-  height: 28px;
+  width: var(--canvas-cell-size, 28px);
+  height: var(--canvas-cell-size, 28px);
   padding: 0;
   margin: 0;
   background-color: var(--cell-default-bg);
@@ -55,8 +57,23 @@
   line-height: 1;
   cursor: pointer;
   user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
   box-sizing: border-box;
+  contain: layout style;
+}
+
+.canvas-cell:focus-visible {
+  outline: 2px solid var(--accent-bg);
+  outline-offset: -2px;
+  z-index: 3;
+}
+
+@media (max-width: 900px) {
+  .canvas-viewport {
+    --canvas-cell-size: 36px;
+  }
 }
 
 .canvas-cell:hover {
@@ -68,6 +85,18 @@
 .canvas-cell--selected {
   outline: 2px solid #1d4ed8;
   outline-offset: -2px;
+  z-index: 2;
+}
+
+.canvas-cell--remote-selected {
+  box-shadow: inset 0 0 0 2px #f59e0b;
+  z-index: 1;
+}
+
+.canvas-cell--selected.canvas-cell--remote-selected {
+  outline: 2px solid #1d4ed8;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px rgba(245, 158, 11, 0.85);
   z-index: 2;
 }
 
